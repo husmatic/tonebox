@@ -128,6 +128,11 @@ struct NowPlayingView: View {
 
             // Transport
             HStack {
+                Button { player.skip(by: -15) } label: {
+                    Image(systemName: "gobackward.15").font(.system(size: 26, weight: .medium))
+                        .frame(width: 44, height: 44)
+                }
+                .accessibilityLabel("Back 15 seconds")
                 Spacer()
                 Button { player.previous() } label: {
                     Image(systemName: "backward.fill").font(.system(size: 34))
@@ -143,6 +148,11 @@ struct NowPlayingView: View {
                     Image(systemName: "forward.fill").font(.system(size: 34))
                 }
                 Spacer()
+                Button { player.skip(by: 15) } label: {
+                    Image(systemName: "goforward.15").font(.system(size: 26, weight: .medium))
+                        .frame(width: 44, height: 44)
+                }
+                .accessibilityLabel("Forward 15 seconds")
             }
             .buttonStyle(.plain)
 

@@ -109,6 +109,14 @@ final class AudioPlayer: NSObject, ObservableObject {
         updateNowPlaying()
     }
 
+    /// Jump back or ahead within the song (±15 s buttons). Skipping past the end moves to the next song.
+    func skip(by seconds: Double) {
+        guard current != nil else { return }
+        let target = currentTime + seconds
+        if seconds > 0, duration > 0, target >= duration - 0.5 { next(); return }
+        seek(to: target)
+    }
+
     func playNext(_ songs: [Song]) {
         guard current != nil else { play(songs); return }
         queue.insert(contentsOf: songs, at: index + 1)
