@@ -28,8 +28,9 @@ struct ContentView: View {
             }
         }
         .animation(.spring(response: 0.35, dampingFraction: 0.85), value: player.current != nil)
-        .sheet(isPresented: $ui.showNowPlaying) {
+        .fullScreenCover(isPresented: $ui.showNowPlaying) {
             NowPlayingView()
+                .clearPresentationBackground() // dragging it down reveals the app underneath
         }
         .sheet(item: $ui.addToPlaylist) { batch in
             AddToPlaylistSheet(batch: batch)
@@ -116,6 +117,11 @@ struct MiniPlayer: View {
 }
 
 extension View {
+    /// A transparent full-screen cover container (iOS 16.4+), so the view's own background is all you see.
+    @ViewBuilder func clearPresentationBackground() -> some View {
+        if #available(iOS 16.4, *) { presentationBackground(.clear) } else { self }
+    }
+
     /// Keeps the last rows of every screen scrollable above the floating mini player.
     func miniPlayerSpace() -> some View { modifier(MiniPlayerSpace()) }
 }

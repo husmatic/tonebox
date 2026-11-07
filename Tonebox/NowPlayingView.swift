@@ -14,7 +14,9 @@ struct NowPlayingView: View {
     @State private var scrubbing = false
     @State private var scrubValue: Double = 0
     @State private var background = Color(white: 0.2)
+    @State private var backdrop: UIImage?          // album art, shown blurred behind everything
     @State private var showQueue = false
+    @State private var dragOffset: CGFloat = 0     // swipe-down-to-close
 
     private var displayTime: Double { scrubbing ? scrubValue : player.currentTime }
 
@@ -25,6 +27,9 @@ struct NowPlayingView: View {
                 .frame(width: 38, height: 5)
                 .padding(.top, 10)
                 .padding(.bottom, 6)
+                .frame(maxWidth: .infinity)
+                .contentShape(Rectangle())
+                .gesture(closeDrag)                // the grab bar always drags, even over the queue
 
             if showQueue {
                 QueueView()
@@ -46,20 +51,18 @@ struct NowPlayingView: View {
         }
         .foregroundStyle(.white)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(
-            LinearGradient(colors: [background, background.opacity(0.85), .black.opacity(0.92)],
-                           startPoint: .top, endPoint: .bottom)
-                .ignoresSafeArea()
-                .animation(.easeInOut(duration: 0.6), value: background)
-        )
+        .background(backdropView)                  // no clipShape here: it would cut the backdrop at the safe area
+        .offset(y: dragOffset)
+        // Drag down anywhere to close; over the queue only the grab bar does, so the list still scrolls.
+        .gesture(closeDrag, including: showQueue ? .subviews : .all)
         .preferredColorScheme(.dark)
-        .presentationDragIndicator(.hidden)
         .task(id: player.current?.id) {
             guard let song = player.current else { return }
-            if let c = await ArtworkLoader.shared.backgroundColor(for: song) {
-                background = Color(uiColor: c)
-            } else {
-                background = Color(white: 0.22)
+            let art = await ArtworkLoader.shared.image(for: song)
+            let c = await ArtworkLoader.shared.backgroundColor(for: song)
+            withAnimation(.easeInOut(duration: 0.6)) {
+                backdrop = art
+                background = c.map { Color(uiColor: $0) } ?? Color(white: 0.22)
             }
         }
         .onChange(of: player.current == nil) { gone in
@@ -79,6 +82,42 @@ struct NowPlayingView: View {
                 library.delete(batch.songs)
             }
         }
+    }
+
+    /// Full-bleed background: the album art scaled up and heavily blurred, reaching under the status bar,
+    /// darkened toward the bottom so the controls stay readable. Falls back to the art's average colour.
+    private var backdropView: some View {
+        ZStack {
+            background
+            if let backdrop {
+                GeometryReader { geo in
+                    Image(uiImage: backdrop)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: geo.size.width, height: geo.size.height)
+                        .scaleEffect(1.6)
+                        .blur(radius: 60, opaque: true)
+                        .clipped()
+                }
+                .transition(.opacity)
+            }
+            LinearGradient(colors: [.black.opacity(0.12), .black.opacity(0.32), .black.opacity(0.78)],
+                           startPoint: .top, endPoint: .bottom)
+        }
+        .ignoresSafeArea()
+    }
+
+    /// Drag down to close, following the finger; a short or slow drag springs back.
+    private var closeDrag: some Gesture {
+        DragGesture(minimumDistance: 12, coordinateSpace: .global)
+            .onChanged { g in dragOffset = max(0, g.translation.height) }
+            .onEnded { g in
+                if g.translation.height > 140 || g.predictedEndTranslation.height > 400 {
+                    dismiss()
+                } else {
+                    withAnimation(.spring(response: 0.35, dampingFraction: 0.85)) { dragOffset = 0 }
+                }
+            }
     }
 
     private var controls: some View {
