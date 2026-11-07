@@ -1,0 +1,2 @@
+light: Design/icons/05-garifuna-drum-black-on-white.png
+dark:  Design/icons/05-garifuna-drum-yellow-on-black.png

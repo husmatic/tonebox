@@ -47,7 +47,7 @@ struct ContentView: View {
                 library.delete(batch.songs)
             }
         } message: { _ in
-            Text("The file is removed from Tonebox. Your copy on the PC isn't affected.")
+            Text("The file is removed from Erému. Your copy on the PC isn't affected.")
         }
     }
 }

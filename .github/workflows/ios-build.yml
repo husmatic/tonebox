@@ -1,6 +1,6 @@
 name: Build iOS IPA
 
-# Produces an UNSIGNED Tonebox.ipa as a downloadable artifact.
+# Produces an UNSIGNED Eremu.ipa (the app shows as Erému) as a downloadable artifact.
 # Sideloadly / AltStore sign it with your own Apple ID at install time,
 # so no Apple certificates are needed here.
 
@@ -45,12 +45,12 @@ jobs:
           test -d "$APP" || { echo "No .app produced"; exit 1; }
           mkdir -p "$RUNNER_TEMP/Payload"
           cp -R "$APP" "$RUNNER_TEMP/Payload/"
-          (cd "$RUNNER_TEMP" && zip -qry Tonebox.ipa Payload)
-          ls -lh "$RUNNER_TEMP/Tonebox.ipa"
+          (cd "$RUNNER_TEMP" && zip -qry Eremu.ipa Payload)
+          ls -lh "$RUNNER_TEMP/Eremu.ipa"
 
       - name: Upload IPA
         uses: actions/upload-artifact@v4
         with:
-          name: Tonebox-ipa
-          path: ${{ runner.temp }}/Tonebox.ipa
+          name: Eremu-ipa
+          path: ${{ runner.temp }}/Eremu.ipa
           if-no-files-found: error

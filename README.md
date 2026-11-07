@@ -1,4 +1,6 @@
-# Tonebox
+# Erému
+
+(The project, folder and bundle id are still named `tonebox`; only the name shown on the phone changed.)
 
 An offline iPhone music player with an Apple Music–style UI. It plays audio stored in
 its own **Documents** folder, which you fill from a PC — the companion
@@ -18,9 +20,9 @@ Sideloadly / AltStore sign it with your own Apple ID when you install it.
 
 1. Push this repo to GitHub. The **Build iOS IPA** workflow runs on every push to `main`
    (or trigger it manually under the Actions tab).
-2. Download the `Tonebox-ipa` artifact → unzip to get `Tonebox.ipa`.
+2. Download the `Eremu-ipa` artifact → unzip to get `Eremu.ipa`.
 3. Install on your iPhone from Windows:
-   - **Sideloadly** (simplest): open it, plug in the phone, drag in `Tonebox.ipa`, sign in
+   - **Sideloadly** (simplest): open it, plug in the phone, drag in `Eremu.ipa`, sign in
      with your Apple ID, Start.
    - **AltStore / SideStore** (best for a free Apple ID): auto-refreshes the 7-day signature
      over WiFi so the app doesn't expire on you.
@@ -50,17 +52,17 @@ Sideloadly / AltStore sign it with your own Apple ID when you install it.
 
 ## Getting music onto it
 
-- **From the PC:** plug the iPhone in and open `IphoneImport` → **Music**. It finds Tonebox by
+- **From the PC:** plug the iPhone in and open `IphoneImport` → **Music**. It finds Erému by
   itself, even with the team suffix Sideloadly adds to the bundle id. Add songs or a folder, set an
   optional playlist name, then **Add to iPhone**. The **On this iPhone** list shows what's already in
-  Tonebox, and **Remove from iPhone** deletes songs. From the CLI:
+  Erému, and **Remove from iPhone** deletes songs. From the CLI:
   ```
   iphone-import music-copy --playlist "Road trip" D:\Music\Album1 song.mp3   # push files/folders
   iphone-import music-list                                                    # what's on the phone
   iphone-import music-remove --artist "Adele" --album "25"                    # delete
   ```
-- **From the phone:** Files app → *On My iPhone → Tonebox*, or AirDrop → "Save to Files" →
-  Tonebox. Songs without a manifest entry are read from their embedded tags.
+- **From the phone:** Files app → *On My iPhone → Erému*, or AirDrop → "Save to Files" →
+  Erému. Songs without a manifest entry are read from their embedded tags.
 
 ### `library.json` format
 Written by the importer and edited by the app (deletes, playlists). Each side keeps fields it doesn't
@@ -97,7 +99,7 @@ Keys are paths **relative to the app's Documents folder**. Artwork paths are rel
 Edit [`project.yml`](project.yml) (`PRODUCT_BUNDLE_IDENTIFIER`) and
 [`Tonebox/Info.plist`](Tonebox/Info.plist) (`CFBundleDisplayName`). Keep the bundle id in
 sync with `AppLibrary.FindTonebox` in the importer (it matches `com.rea.tonebox*` or the name
-Tonebox).
+Erému, or its earlier names Erému/Tonebox). Keeping the bundle id lets a renamed build install over the old one with its songs.
 
 ## Supported audio
 
