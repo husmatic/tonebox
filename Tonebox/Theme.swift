@@ -1,9 +1,15 @@
 import SwiftUI
 
 enum Theme {
-    /// Accent for icons, buttons and highlights in light and dark mode: Erému palette yellow (#FFD700),
-    /// which with black and white matches the app icon.
-    static let accent = Color(red: 1.0, green: 215.0 / 255.0, blue: 0.0)
+    /// Erému palette yellow (#FFD700); with black and white it matches the app icon.
+    static let yellow = Color(red: 1.0, green: 215.0 / 255.0, blue: 0.0)
+    /// Accent for icons, buttons and highlights: deep gold (#A07800) in light mode so it reads on white
+    /// (about 4:1 contrast; the bright yellow is 1.4:1), palette yellow (#FFD700) in dark mode.
+    static let accent = Color(uiColor: UIColor { traits in
+        traits.userInterfaceStyle == .dark
+            ? UIColor(red: 1.0, green: 215.0 / 255.0, blue: 0.0, alpha: 1)
+            : UIColor(red: 160.0 / 255.0, green: 120.0 / 255.0, blue: 0.0, alpha: 1)
+    })
     /// Grey fill behind the Play / Shuffle buttons.
     static let buttonFill = Color(uiColor: .tertiarySystemFill)
     /// Height reserved above the tab bar for the floating mini player.

@@ -9,11 +9,11 @@ struct ContentView: View {
         TabView {
             NavigationStack { HomeView() }
                 .miniPlayerSpace()
-                .tabItem { Label("Home", systemImage: "house.fill") }
+                .tabItem { Label("Home", image: "TabHome") }            // thatched-roof house
 
             NavigationStack { LibraryView() }
                 .miniPlayerSpace()
-                .tabItem { Label("Library", systemImage: "square.stack.fill") }
+                .tabItem { Label("Library", image: "TabLibrary") }      // stacked albums
 
             NavigationStack { SearchView() }
                 .miniPlayerSpace()

@@ -129,7 +129,7 @@ struct ArtworkPlaceholder: View {
             .overlay(
                 GeometryReader { geo in
                     SymbolImage(name: symbol, size: max(geo.size.width * 0.32, 12), weight: .medium)
-                        .foregroundStyle(Theme.accent.opacity(0.9))
+                        .foregroundStyle(Theme.yellow.opacity(0.9)) // tile is always dark: bright yellow
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             )

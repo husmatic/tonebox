@@ -457,7 +457,7 @@ struct ArtistsView: View {
 struct ArtistAvatar: View {
     let song: Song?
     var body: some View {
-        Artwork(song: song, cornerRadius: 0, placeholderSymbol: "music.mic")
+        Artwork(song: song, cornerRadius: 0, placeholderSymbol: Theme.singerSymbol)
             .clipShape(Circle())
     }
 }
