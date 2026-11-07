@@ -11,7 +11,7 @@ HERE = Path(__file__).resolve().parent
 DESIGN = HERE.parent
 ICONS = DESIGN / "icons"
 
-ORDER = ["make_icons.py", "make_head_icon.py", "make_fist_maraca.py", "make_garifuna_drum.py", "make_app_icons.py", "make_app_glyph.py", "make_singer_glyph.py", "make_playlist_glyph.py"]
+ORDER = ["make_icons.py", "make_head_icon.py", "make_fist_maraca.py", "make_garifuna_drum.py", "make_app_icons.py", "make_app_glyph.py", "make_singer_glyph.py", "make_playlist_glyph.py", "make_album_glyph.py"]
 
 
 def font(size, bold=False):

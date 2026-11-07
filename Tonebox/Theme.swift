@@ -15,9 +15,11 @@ enum Theme {
     static let singerSymbol = "garifuna.singer"
     /// Three Garifuna drummers from the ensemble drawing (asset "GarifunaEnsemble"), used for Playlists.
     static let ensembleSymbol = "garifuna.ensemble"
+    /// A CD sliding out of its case, "GARIFUNA COLLECTIVE" on the cover (asset "GarifunaAlbum"), used for Albums.
+    static let albumSymbol = "garifuna.album"
     /// The app's own glyphs: SymbolImage name -> asset name.
     static let customSymbols = [drumSymbol: "GarifunaDrum", singerSymbol: "GarifunaSinger",
-                                ensembleSymbol: "GarifunaEnsemble"]
+                                ensembleSymbol: "GarifunaEnsemble", albumSymbol: "GarifunaAlbum"]
 }
 
 /// An SF Symbol, or one of the app's own glyphs (`Theme.customSymbols`). Tints with foregroundStyle

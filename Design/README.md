@@ -42,4 +42,5 @@ SciPy.
 | `make_app_glyph.py` | The in-app drum glyph (`Tonebox/Assets.xcassets/GarifunaDrum.imageset`) shown wherever a music note used to be: placeholder covers for songs and albums, the Songs row, the empty-library screen |
 | `make_singer_glyph.py` | The in-app Artists-row glyph (`GarifunaSinger.imageset`) from `sources/source-singer-drawing.webp`, cropped to the head, headwrap, hand and mic; preview in `artwork/singer-icon.png` |
 | `make_playlist_glyph.py` | The in-app Playlists glyph (`GarifunaEnsemble.imageset`): the three drummers from `sources/source-ensemble-drawing.webp`; preview in `artwork/ensemble-icon.png` |
+| `make_album_glyph.py` | The Albums glyph (`GarifunaAlbum.imageset`): a CD sliding out of its case with GARIFUNA / COLLECTIVE on the cover and the disc, drawn as geometry. Also writes `artwork/album-cd.svg`, a true vector (paths only, lettering outlined, no fonts or bitmaps) |
 | `set_app_icon.py` | Sets the app icon (see above) |
