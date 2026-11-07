@@ -1,0 +1,7 @@
+# Keep LF in the repo so the macOS CI runner never sees CRLF in shell/YAML.
+* text=auto eol=lf
+*.swift text eol=lf
+*.yml   text eol=lf
+*.plist text eol=lf
+*.json  text eol=lf
+*.md    text eol=lf
