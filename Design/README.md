@@ -40,4 +40,5 @@ SciPy.
 | `make_garifuna_drum.py` | `artwork/garifuna-drum-maracas.png` |
 | `make_app_icons.py` | `04-*` and `05-*` from the artwork, in three colourways |
 | `make_app_glyph.py` | The in-app drum glyph (`Tonebox/Assets.xcassets/GarifunaDrum.imageset`) shown wherever a music note used to be: placeholder covers, the Playlists and Songs rows, the empty-library screen |
+| `make_singer_glyph.py` | The in-app Artists-row glyph (`GarifunaSinger.imageset`) from `sources/source-singer-drawing.webp`, cropped to the head, headwrap, hand and mic; preview in `artwork/singer-icon.png` |
 | `set_app_icon.py` | Sets the app icon (see above) |

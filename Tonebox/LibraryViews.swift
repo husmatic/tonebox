@@ -147,7 +147,7 @@ struct LibraryView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 LibraryMenuRow(title: "Playlists", symbol: Theme.drumSymbol) { PlaylistsView() }
-                LibraryMenuRow(title: "Artists", symbol: "music.mic") { ArtistsView() }
+                LibraryMenuRow(title: "Artists", symbol: Theme.singerSymbol) { ArtistsView() }
                 LibraryMenuRow(title: "Albums", symbol: "square.stack") { AlbumsView() }
                 LibraryMenuRow(title: "Songs", symbol: Theme.drumSymbol) {
                     SongListScreen(title: "Songs", songs: library.songsByTitle)

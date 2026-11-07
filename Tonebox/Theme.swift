@@ -10,9 +10,13 @@ enum Theme {
     /// Name that `SymbolImage` draws as the Garifuna drum glyph (asset "GarifunaDrum") instead of an SF Symbol.
     /// Used everywhere the app would otherwise show a music note.
     static let drumSymbol = "garifuna.drum"
+    /// Side-view singer in a Garifuna headwrap (asset "GarifunaSinger"), used for Artists.
+    static let singerSymbol = "garifuna.singer"
+    /// The app's own glyphs: SymbolImage name -> asset name.
+    static let customSymbols = [drumSymbol: "GarifunaDrum", singerSymbol: "GarifunaSinger"]
 }
 
-/// An SF Symbol, or the app's own Garifuna drum glyph for `Theme.drumSymbol`. Tints with foregroundStyle
+/// An SF Symbol, or one of the app's own glyphs (`Theme.customSymbols`). Tints with foregroundStyle
 /// like a symbol; `size` is the symbol's point size.
 struct SymbolImage: View {
     let name: String
@@ -20,12 +24,12 @@ struct SymbolImage: View {
     var weight: Font.Weight = .regular
 
     var body: some View {
-        if name == Theme.drumSymbol {
-            Image("GarifunaDrum")
+        if let asset = Theme.customSymbols[name] {
+            Image(asset)
                 .renderingMode(.template)
                 .resizable()
                 .scaledToFit()
-                .frame(width: size * 1.35, height: size * 1.35) // the drum is detailed: draw it a bit larger
+                .frame(width: size * 1.35, height: size * 1.35) // detailed artwork: draw it a bit larger
         } else {
             Image(systemName: name)
                 .font(.system(size: size, weight: weight))
