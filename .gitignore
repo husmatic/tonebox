@@ -1,0 +1,13 @@
+# XcodeGen generates this — don't commit it.
+*.xcodeproj/
+
+# Xcode / build
+build/
+DerivedData/
+*.xcarchive
+*.ipa
+.DS_Store
+
+# User/workspace cruft
+xcuserdata/
+*.xcworkspace/xcuserdata/

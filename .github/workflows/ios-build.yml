@@ -1,0 +1,56 @@
+name: Build iOS IPA
+
+# Produces an UNSIGNED Tonebox.ipa as a downloadable artifact.
+# Sideloadly / AltStore sign it with your own Apple ID at install time,
+# so no Apple certificates are needed here.
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Build unsigned archive
+        run: |
+          set -eo pipefail
+          xcodebuild \
+            -project Tonebox.xcodeproj \
+            -scheme Tonebox \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/Tonebox.xcarchive" \
+            archive \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            AD_HOC_CODE_SIGNING_ALLOWED=YES
+
+      - name: Package .ipa
+        run: |
+          set -e
+          APP="$RUNNER_TEMP/Tonebox.xcarchive/Products/Applications/Tonebox.app"
+          test -d "$APP" || { echo "No .app produced"; exit 1; }
+          mkdir -p "$RUNNER_TEMP/Payload"
+          cp -R "$APP" "$RUNNER_TEMP/Payload/"
+          (cd "$RUNNER_TEMP" && zip -qry Tonebox.ipa Payload)
+          ls -lh "$RUNNER_TEMP/Tonebox.ipa"
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: Tonebox-ipa
+          path: ${{ runner.temp }}/Tonebox.ipa
+          if-no-files-found: error
