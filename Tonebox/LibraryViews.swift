@@ -146,7 +146,7 @@ struct LibraryView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                LibraryMenuRow(title: "Playlists", symbol: Theme.drumSymbol) { PlaylistsView() }
+                LibraryMenuRow(title: "Playlists", symbol: Theme.ensembleSymbol) { PlaylistsView() }
                 LibraryMenuRow(title: "Artists", symbol: Theme.singerSymbol) { ArtistsView() }
                 LibraryMenuRow(title: "Albums", symbol: "square.stack") { AlbumsView() }
                 LibraryMenuRow(title: "Songs", symbol: Theme.drumSymbol) {

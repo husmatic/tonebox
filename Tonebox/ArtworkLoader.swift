@@ -119,15 +119,18 @@ struct Artwork: View {
 
 struct ArtworkPlaceholder: View {
     var symbol = Theme.drumSymbol
+    @Environment(\.colorScheme) private var scheme
+
     var body: some View {
+        let dark = scheme == .dark  // dark mode: palette yellow on near-black, like the dark app icon
         Rectangle()
             .fill(LinearGradient(
-                colors: [Color(white: 0.42), Color(white: 0.28)],
+                colors: dark ? [Color(white: 0.14), Color(white: 0.05)] : [Color(white: 0.42), Color(white: 0.28)],
                 startPoint: .topLeading, endPoint: .bottomTrailing))
             .overlay(
                 GeometryReader { geo in
                     SymbolImage(name: symbol, size: max(geo.size.width * 0.32, 12), weight: .medium)
-                        .foregroundStyle(.white.opacity(0.55))
+                        .foregroundStyle(dark ? Theme.accent.opacity(0.9) : Color.white.opacity(0.55))
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             )
@@ -154,7 +157,7 @@ struct PlaylistArtwork: View {
             } else if let first = covers.first {
                 Artwork(song: first, cornerRadius: 0)
             } else {
-                ArtworkPlaceholder(symbol: Theme.drumSymbol)
+                ArtworkPlaceholder(symbol: Theme.ensembleSymbol)
             }
         }
         .aspectRatio(1, contentMode: .fit)
