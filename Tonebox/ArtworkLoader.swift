@@ -88,7 +88,7 @@ final class ArtworkLoader {
 struct Artwork: View {
     let song: Song?
     var cornerRadius: CGFloat = 6
-    var placeholderSymbol = "music.note"
+    var placeholderSymbol = Theme.drumSymbol
 
     @State private var image: UIImage?
 
@@ -118,7 +118,7 @@ struct Artwork: View {
 }
 
 struct ArtworkPlaceholder: View {
-    var symbol = "music.note"
+    var symbol = Theme.drumSymbol
     var body: some View {
         Rectangle()
             .fill(LinearGradient(
@@ -126,8 +126,7 @@ struct ArtworkPlaceholder: View {
                 startPoint: .topLeading, endPoint: .bottomTrailing))
             .overlay(
                 GeometryReader { geo in
-                    Image(systemName: symbol)
-                        .font(.system(size: max(geo.size.width * 0.32, 12), weight: .medium))
+                    SymbolImage(name: symbol, size: max(geo.size.width * 0.32, 12), weight: .medium)
                         .foregroundStyle(.white.opacity(0.55))
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
@@ -155,7 +154,7 @@ struct PlaylistArtwork: View {
             } else if let first = covers.first {
                 Artwork(song: first, cornerRadius: 0)
             } else {
-                ArtworkPlaceholder(symbol: "music.note.list")
+                ArtworkPlaceholder(symbol: Theme.drumSymbol)
             }
         }
         .aspectRatio(1, contentMode: .fit)

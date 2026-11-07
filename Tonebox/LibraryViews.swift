@@ -146,10 +146,10 @@ struct LibraryView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
-                LibraryMenuRow(title: "Playlists", symbol: "music.note.list") { PlaylistsView() }
+                LibraryMenuRow(title: "Playlists", symbol: Theme.drumSymbol) { PlaylistsView() }
                 LibraryMenuRow(title: "Artists", symbol: "music.mic") { ArtistsView() }
                 LibraryMenuRow(title: "Albums", symbol: "square.stack") { AlbumsView() }
-                LibraryMenuRow(title: "Songs", symbol: "music.note") {
+                LibraryMenuRow(title: "Songs", symbol: Theme.drumSymbol) {
                     SongListScreen(title: "Songs", songs: library.songsByTitle)
                 }
                 if !library.genres.isEmpty {
@@ -195,8 +195,7 @@ private struct LibraryMenuRow<Destination: View>: View {
         } label: {
             VStack(spacing: 0) {
                 HStack(spacing: 14) {
-                    Image(systemName: symbol)
-                        .font(.system(size: 20))
+                    SymbolImage(name: symbol, size: 20)
                         .foregroundStyle(Theme.accent)
                         .frame(width: 28)
                     Text(title)
@@ -856,8 +855,7 @@ struct EmptyLibrary: View {
                 Text("Loading your music…")
                     .font(.title3.weight(.semibold))
             } else {
-                Image(systemName: "music.note.house")
-                    .font(.system(size: 56))
+                SymbolImage(name: Theme.drumSymbol, size: 56)
                     .foregroundStyle(Theme.accent)
                 Text("No Music Yet")
                     .font(.title2.bold())

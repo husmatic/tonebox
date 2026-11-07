@@ -7,6 +7,30 @@ enum Theme {
     static let buttonFill = Color(uiColor: .tertiarySystemFill)
     /// Height reserved above the tab bar for the floating mini player.
     static let miniPlayerHeight: CGFloat = 64
+    /// Name that `SymbolImage` draws as the Garifuna drum glyph (asset "GarifunaDrum") instead of an SF Symbol.
+    /// Used everywhere the app would otherwise show a music note.
+    static let drumSymbol = "garifuna.drum"
+}
+
+/// An SF Symbol, or the app's own Garifuna drum glyph for `Theme.drumSymbol`. Tints with foregroundStyle
+/// like a symbol; `size` is the symbol's point size.
+struct SymbolImage: View {
+    let name: String
+    var size: CGFloat
+    var weight: Font.Weight = .regular
+
+    var body: some View {
+        if name == Theme.drumSymbol {
+            Image("GarifunaDrum")
+                .renderingMode(.template)
+                .resizable()
+                .scaledToFit()
+                .frame(width: size * 1.35, height: size * 1.35) // the drum is detailed: draw it a bit larger
+        } else {
+            Image(systemName: name)
+                .font(.system(size: size, weight: weight))
+        }
+    }
 }
 
 func formatTime(_ seconds: Double) -> String {

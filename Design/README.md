@@ -39,4 +39,5 @@ SciPy.
 | `make_fist_maraca.py` | `artwork/fist-maraca.png` |
 | `make_garifuna_drum.py` | `artwork/garifuna-drum-maracas.png` |
 | `make_app_icons.py` | `04-*` and `05-*` from the artwork, in three colourways |
+| `make_app_glyph.py` | The in-app drum glyph (`Tonebox/Assets.xcassets/GarifunaDrum.imageset`) shown wherever a music note used to be: placeholder covers, the Playlists and Songs rows, the empty-library screen |
 | `set_app_icon.py` | Sets the app icon (see above) |
