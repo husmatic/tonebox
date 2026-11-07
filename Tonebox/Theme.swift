@@ -3,10 +3,46 @@ import SwiftUI
 enum Theme {
     /// Apple Music–style red/pink accent.
     static let accent = Color(red: 0.98, green: 0.16, blue: 0.33)
+    /// Grey fill behind the Play / Shuffle buttons.
+    static let buttonFill = Color(uiColor: .tertiarySystemFill)
+    /// Height reserved above the tab bar for the floating mini player.
+    static let miniPlayerHeight: CGFloat = 64
 }
 
 func formatTime(_ seconds: Double) -> String {
     guard seconds.isFinite, seconds >= 0 else { return "0:00" }
     let total = Int(seconds.rounded())
+    if total >= 3600 {
+        return String(format: "%d:%02d:%02d", total / 3600, (total % 3600) / 60, total % 60)
+    }
     return String(format: "%d:%02d", total / 60, total % 60)
+}
+
+/// "12 songs, 48 minutes"
+func songCountSummary(count: Int, duration: Double) -> String {
+    let songs = count == 1 ? "1 song" : "\(count) songs"
+    guard duration > 0 else { return songs }
+    let minutes = Int((duration / 60).rounded())
+    if minutes >= 60 {
+        let h = minutes / 60, m = minutes % 60
+        return "\(songs), \(h) hour\(h == 1 ? "" : "s")" + (m > 0 ? " \(m) minute\(m == 1 ? "" : "s")" : "")
+    }
+    return "\(songs), \(minutes) minute\(minutes == 1 ? "" : "s")"
+}
+
+/// A list of songs the user acted on (for sheets / confirmation dialogs).
+struct SongBatch: Identifiable {
+    let id = UUID()
+    let songs: [Song]
+    var title: String {
+        songs.count == 1 ? "“\(songs[0].title)”" : "\(songs.count) songs"
+    }
+}
+
+/// App-wide UI state: what's presented on top of the tabs.
+@MainActor
+final class AppState: ObservableObject {
+    @Published var showNowPlaying = false
+    @Published var addToPlaylist: SongBatch?
+    @Published var confirmDelete: SongBatch?
 }

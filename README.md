@@ -32,23 +32,42 @@ Sideloadly / AltStore sign it with your own Apple ID when you install it.
 - Max **3** sideloaded apps at once.
 - No push / iCloud / app-group entitlements (not used here).
 
+## What's in the app
+
+- **Home**: the newest album as a hero card, Play/Shuffle for everything, and shelves for Recently
+  Added, Your Playlists and Artists.
+- **Library**: Playlists, Artists, Albums, Songs and Genres, plus a Recently Added grid, the same layout
+  as Apple Music.
+- **Search**: artists, albums and songs, or browse by genre.
+- **Floating mini player** above the tab bar. Tap or swipe it up for **Now Playing**: an
+  artwork-tinted background, a scrub bar, the system volume, AirPlay, shuffle, repeat (all/one) and
+  **Playing Next**. In Playing Next you tap a song to jump to it, drag to reorder, and swipe to remove.
+- Every song has a ••• menu, a long-press menu and swipe actions: Play Next, Play Last, Add to a
+  Playlist, Delete from Library.
+- Plays in the background and on the lock screen. It pauses on a phone call or when headphones are
+  unplugged.
+- **Refreshes when you open it**, so songs pushed from the PC just appear.
+
 ## Getting music onto it
 
-- **From the PC:** `IphoneImport` → Music page → pick songs → it writes the audio plus a
-  `library.json` manifest into Tonebox's Documents. Or the CLI directly:
+- **From the PC:** plug the iPhone in and open `IphoneImport` → **Music**. It finds Tonebox by
+  itself, even with the team suffix Sideloadly adds to the bundle id. Add songs or a folder, set an
+  optional playlist name, then **Add to iPhone**. The **On this iPhone** list shows what's already in
+  Tonebox, and **Remove from iPhone** deletes songs. From the CLI:
   ```
-  iphone-import music-apps                               # confirm com.rea.tonebox is listed
-  iphone-import music-copy --app com.rea.tonebox song1.m4a song2.mp3 ...
+  iphone-import music-copy --playlist "Road trip" D:\Music\Album1 song.mp3   # push files/folders
+  iphone-import music-list                                                    # what's on the phone
+  iphone-import music-remove --artist "Adele" --album "25"                    # delete
   ```
 - **From the phone:** Files app → *On My iPhone → Tonebox*, or AirDrop → "Save to Files" →
-  Tonebox.
+  Tonebox. Songs without a manifest entry are read from their embedded tags.
 
-Then pull-to-refresh (or tap the refresh button) in the app.
-
-### `library.json` format (optional — the app also reads embedded tags)
+### `library.json` format
+Written by the importer and edited by the app (deletes, playlists). Each side keeps fields it doesn't
+know about. The C# model is `IphoneImport.Core/Music/LibraryManifest.cs`.
 ```json
 {
-  "version": 1,
+  "version": 2,
   "songs": {
     "Adele/25/01 Hello.m4a": {
       "title": "Hello",
@@ -56,20 +75,29 @@ Then pull-to-refresh (or tap the refresh button) in the app.
       "album": "25",
       "albumArtist": "Adele",
       "track": 1,
+      "disc": 1,
+      "year": 2015,
+      "genre": "Pop",
       "duration": 295.0,
-      "artwork": "Artwork/25.jpg"
+      "artwork": "Artwork/Adele - 25.jpg",
+      "added": "2026-11-07T14:04:54Z",
+      "size": 11845632
     }
-  }
+  },
+  "playlists": [
+    { "name": "Road trip", "songs": ["Adele/25/01 Hello.m4a"] }
+  ]
 }
 ```
 Keys are paths **relative to the app's Documents folder**. Artwork paths are relative too.
-If a song isn't in the manifest, Tonebox reads the file's embedded title/artist/album/cover.
+`added` drives Recently Added.
 
 ## Rename it / change the bundle id
 
 Edit [`project.yml`](project.yml) (`PRODUCT_BUNDLE_IDENTIFIER`) and
 [`Tonebox/Info.plist`](Tonebox/Info.plist) (`CFBundleDisplayName`). Keep the bundle id in
-sync with the `--app` value you pass to `music-copy`.
+sync with `AppLibrary.FindTonebox` in the importer (it matches `com.rea.tonebox*` or the name
+Tonebox).
 
 ## Supported audio
 
