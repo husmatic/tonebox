@@ -316,6 +316,23 @@ final class AudioPlayer: NSObject, ObservableObject {
         c.previousTrackCommand.addTarget { [weak self] _ in
             Task { @MainActor in self?.previous() }; return .success
         }
+
+        // ±15 s on the lock screen and Control Center. iOS shows either track buttons or skip-interval
+        // buttons there, not both, so the track commands are switched off to make the skip buttons appear.
+        c.nextTrackCommand.isEnabled = false
+        c.previousTrackCommand.isEnabled = false
+        c.skipBackwardCommand.preferredIntervals = [15]
+        c.skipBackwardCommand.isEnabled = true
+        c.skipBackwardCommand.addTarget { [weak self] event in
+            let s = (event as? MPSkipIntervalCommandEvent)?.interval ?? 15
+            Task { @MainActor in self?.skip(by: -s) }; return .success
+        }
+        c.skipForwardCommand.preferredIntervals = [15]
+        c.skipForwardCommand.isEnabled = true
+        c.skipForwardCommand.addTarget { [weak self] event in
+            let s = (event as? MPSkipIntervalCommandEvent)?.interval ?? 15
+            Task { @MainActor in self?.skip(by: s) }; return .success
+        }
         c.changePlaybackPositionCommand.addTarget { [weak self] event in
             guard let e = event as? MPChangePlaybackPositionCommandEvent else { return .commandFailed }
             Task { @MainActor in self?.seek(to: e.positionTime) }
