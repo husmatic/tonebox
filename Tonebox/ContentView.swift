@@ -4,7 +4,6 @@ struct ContentView: View {
     @EnvironmentObject var library: MusicLibrary
     @EnvironmentObject var player: AudioPlayer
     @EnvironmentObject var ui: AppState
-    @EnvironmentObject var downloads: DiscoverDownloads
 
     var body: some View {
         TabView {
@@ -54,14 +53,6 @@ struct ContentView: View {
             }
         } message: { _ in
             Text("The file is removed from Erému. Your copy on the PC isn't affected.")
-        }
-        .alert("Couldn't Save Song", isPresented: Binding(
-            get: { downloads.lastError != nil },
-            set: { if !$0 { downloads.lastError = nil } })
-        ) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text(downloads.lastError ?? "")
         }
         .alert("Couldn't Play Song", isPresented: Binding(
             get: { player.streamError != nil },

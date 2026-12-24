@@ -43,6 +43,10 @@ final class AudioPlayer: NSObject, ObservableObject {
     private var streamObservers: [NSObjectProtocol] = []
     /// Counts streams started and stopped, so a late signal from an earlier stream is ignored.
     private var streamGeneration = 0
+    /// A YouTube song already re-resolved once after it broke (its id), so a bad address doesn't loop.
+    private var streamRetriedFor: String?
+    /// The song we've already looked the next track up for, so look-ahead fires once per song.
+    private var aheadResolvedFor: String?
     private var ticker: Timer?
     private var failedInARow = 0
 
@@ -237,6 +241,8 @@ final class AudioPlayer: NSObject, ObservableObject {
 
     private func startCurrent() {
         guard let song = current else { return }
+        streamRetriedFor = nil
+        aheadResolvedFor = nil
         activateSession()
         player?.stop()
         player = nil
@@ -273,15 +279,53 @@ final class AudioPlayer: NSObject, ObservableObject {
 
     // MARK: Streaming (songs from Discover)
 
-    private func startStream(_ song: Song) {
-        let item = AVPlayerItem(url: song.url)
-        let p = AVPlayer(playerItem: item)
-        stream = p
+    private func startStream(_ song: Song, fresh: Bool = false) {
+        streamGeneration += 1
+        let generation = streamGeneration
         duration = song.duration
         currentTime = 0
         isBuffering = true
-        streamGeneration += 1
-        let generation = streamGeneration
+        isPlaying = true
+        startTicker()           // shows the song as loading; tickStream is a no-op until `stream` is set
+        updateNowPlaying()
+        Task { await loadArtworkIntoNowPlaying(for: song) }
+
+        // A song from the web that isn't a YouTube link (none at present) plays straight from its URL.
+        guard let videoId = Self.youTubeVideoId(song.url) else {
+            beginStream(song, url: song.url, userAgent: nil, generation: generation)
+            return
+        }
+        // A YouTube song carries only a video id. Its audio address is found now, as the song starts
+        // (and it expires, so it's always found fresh rather than kept with the song).
+        Task { @MainActor in
+            do {
+                guard let found = try await YouTubeAudio.shared.find(videoId: videoId, title: song.title, artist: song.artist, durationSeconds: song.duration, fresh: fresh) else {
+                    guard self.streamGeneration == generation else { return }
+                    self.streamResolutionFailed(nil)
+                    return
+                }
+                guard self.streamGeneration == generation else { return }
+                self.beginStream(song, url: found.url, userAgent: found.userAgent, generation: generation)
+            } catch is CancellationError {
+                return
+            } catch {
+                guard self.streamGeneration == generation else { return }
+                self.streamResolutionFailed(error)
+            }
+        }
+    }
+
+    /// Opens a resolved stream URL in AVPlayer, with the client's user agent where one is needed.
+    private func beginStream(_ song: Song, url: URL, userAgent: String?, generation: Int) {
+        guard streamGeneration == generation else { return } // a newer song was picked while resolving
+        var options: [String: Any]? = nil
+        if let userAgent {
+            options = ["AVURLAssetHTTPHeaderFieldsKey": ["User-Agent": userAgent]]
+        }
+        let item = AVPlayerItem(asset: AVURLAsset(url: url, options: options))
+        let p = AVPlayer(playerItem: item)
+        stream = p
+        isBuffering = true
         let center = NotificationCenter.default
         streamObservers = [
             center.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main) { [weak self] _ in
@@ -300,9 +344,34 @@ final class AudioPlayer: NSObject, ObservableObject {
         ]
         p.play()
         isPlaying = true
-        startTicker()
         updateNowPlaying()
-        Task { await loadArtworkIntoNowPlaying(for: song) }
+    }
+
+    /// The YouTube video id carried by a `ytmusic:///<id>` URL, or nil for any other URL.
+    static func youTubeVideoId(_ url: URL) -> String? { YTPlayback.videoId(from: url) }
+
+    /// The audio address couldn't be found: no playable stream, a bot check, or no connection.
+    private func streamResolutionFailed(_ error: Error?) {
+        isBuffering = false
+        stopStream()
+        failedInARow += 1
+        var message = "This song couldn't be played from YouTube Music."
+        if let error {
+            if error is YTBotCheck {
+                message = "YouTube Music is asking this app to prove it isn't a bot. Give it a few minutes and try again."
+            } else if let urlError = error as? URLError,
+                      [.notConnectedToInternet, .networkConnectionLost, .dataNotAllowed].contains(urlError.code) {
+                message = "Your iPhone isn't connected to the internet."
+            }
+        }
+        if failedInARow < min(max(queue.count, 1), 3), index + 1 < queue.count || repeatMode != .off {
+            advance(auto: false)
+        } else {
+            isPlaying = false
+            stopTicker()
+            updateNowPlaying()
+            streamError = message
+        }
     }
 
     private func stopStream() {
@@ -326,7 +395,7 @@ final class AudioPlayer: NSObject, ObservableObject {
         let now = s.currentTime().seconds
         if now.isFinite {
             currentTime = now
-            if now > 1 { failedInARow = 0 }
+            if now > 1 { failedInARow = 0; streamRetriedFor = nil } // playing well: a later failure is new
         }
         // The catalogue's length can be missing or rounded; trust the stream once it knows.
         let total = item.duration.seconds
@@ -336,13 +405,29 @@ final class AudioPlayer: NSObject, ObservableObject {
         }
         let waiting = s.timeControlStatus == .waitingToPlayAtSpecifiedRate
         if waiting != isBuffering { isBuffering = waiting }
+
+        // A little into the song, find the next YouTube track's address so it starts at once.
+        if now > 15, aheadResolvedFor != current?.id, index + 1 < queue.count,
+           let nextVideo = Self.youTubeVideoId(queue[index + 1].url) {
+            aheadResolvedFor = current?.id
+            let next = queue[index + 1]
+            let (t, a, d) = (next.title, next.artist, next.duration)
+            Task { _ = try? await YouTubeAudio.shared.find(videoId: nextVideo, title: t, artist: a, durationSeconds: d) }
+        }
     }
 
     /// No connection, or the source refused: try the next song, but give up after three in a row
     /// instead of spinning through a whole dead queue.
     private func streamFailed() {
         guard stream != nil else { return } // already handled (both failure signals can fire)
+        let song = current
         stopStream()
+        // One fresh re-resolve for a YouTube song whose address may have expired or dropped.
+        if let song, Self.youTubeVideoId(song.url) != nil, streamRetriedFor != song.id {
+            streamRetriedFor = song.id
+            startStream(song, fresh: true)
+            return
+        }
         failedInARow += 1
         if failedInARow < min(queue.count, 3), index + 1 < queue.count || repeatMode != .off {
             advance(auto: false)

@@ -5,7 +5,6 @@ struct ToneboxApp: App {
     @StateObject private var library = MusicLibrary()
     @StateObject private var player = AudioPlayer()
     @StateObject private var ui = AppState()
-    @StateObject private var downloads = DiscoverDownloads()
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
@@ -14,7 +13,6 @@ struct ToneboxApp: App {
                 .environmentObject(library)
                 .environmentObject(player)
                 .environmentObject(ui)
-                .environmentObject(downloads)
                 .tint(Theme.accent)
                 .task { await library.scan() }
         }
