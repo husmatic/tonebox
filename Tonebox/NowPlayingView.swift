@@ -134,7 +134,7 @@ struct NowPlayingView: View {
                         .lineLimit(1)
                 }
                 Spacer()
-                if let song = player.current {
+                if let song = player.current, !song.isRemote {
                     Menu {
                         Button { playlistBatch = SongBatch(songs: [song]) } label: {
                             Label("Add to a Playlist…", systemImage: "text.badge.plus")
@@ -178,9 +178,16 @@ struct NowPlayingView: View {
                 }
                 Spacer()
                 Button { player.toggle() } label: {
-                    Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
-                        .font(.system(size: 48))
-                        .frame(width: 64, height: 64)
+                    ZStack {
+                        if player.isBuffering {
+                            ProgressView().controlSize(.large).tint(.white) // a streamed song is loading
+                        } else {
+                            Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
+                                .font(.system(size: 48))
+                        }
+                    }
+                    .frame(width: 64, height: 64)
+                    .contentShape(Rectangle())
                 }
                 Spacer()
                 Button { player.next() } label: {

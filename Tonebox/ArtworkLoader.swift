@@ -17,7 +17,24 @@ final class ArtworkLoader {
 
     /// Songs of one album share artwork; key by the manifest artwork file when there is one.
     private func key(_ song: Song) -> NSString {
-        (song.artworkFile ?? song.id) as NSString
+        (song.artworkFile ?? song.artworkURL?.absoluteString ?? song.id) as NSString
+    }
+
+    func cached(at url: URL) -> UIImage? {
+        cache.object(forKey: url.absoluteString as NSString)
+    }
+
+    /// A picture from the web (covers in Discover), cached by its address.
+    func image(at url: URL) async -> UIImage? {
+        let k = url.absoluteString as NSString
+        if let hit = cache.object(forKey: k) { return hit }
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 20
+        guard let (data, _) = try? await URLSession.shared.data(for: request),
+              let decoded = UIImage(data: data) else { return nil }
+        let ready = await decoded.byPreparingForDisplay() ?? decoded
+        cache.setObject(ready, forKey: k)
+        return ready
     }
 
     func cached(_ song: Song) -> UIImage? {
@@ -40,8 +57,13 @@ final class ArtworkLoader {
             }.value
         }
 
-        // 2) Embedded cover art in the audio file.
-        if image == nil {
+        // 2) Cover on the web (songs streamed from Discover).
+        if image == nil, let remote = song.artworkURL {
+            image = await self.image(at: remote)
+        }
+
+        // 3) Embedded cover art in the audio file.
+        if image == nil, song.url.isFileURL {
             let asset = AVURLAsset(url: song.url)
             if let items = try? await asset.load(.commonMetadata) {
                 for item in items where item.commonKey == .commonKeyArtwork {
@@ -53,7 +75,11 @@ final class ArtworkLoader {
             }
         }
 
-        if let image { cache.setObject(image, forKey: k) } else { misses.insert(k as String) }
+        if let image {
+            cache.setObject(image, forKey: k)
+        } else if song.url.isFileURL {
+            misses.insert(k as String) // a streamed song's cover may just have failed to download: ask again later
+        }
         return image
     }
 

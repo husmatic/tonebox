@@ -26,6 +26,10 @@ final class AudioPlayer: NSObject, ObservableObject {
     @Published private(set) var duration: Double = 0
     @Published private(set) var shuffle = false
     @Published private(set) var repeatMode: RepeatMode = .off
+    /// A streamed song is waiting for data (starting up, or the connection stalled).
+    @Published private(set) var isBuffering = false
+    /// Why streaming stopped, for an alert; set to nil to dismiss.
+    @Published var streamError: String?
 
     var current: Song? { queue.indices.contains(index) ? queue[index] : nil }
     var upNext: ArraySlice<Song> { queue.indices.contains(index) ? queue[(index + 1)...] : [] }
@@ -33,6 +37,12 @@ final class AudioPlayer: NSObject, ObservableObject {
     /// Queue order before shuffling, so turning shuffle off restores it.
     private var unshuffled: [Song] = []
     private var player: AVAudioPlayer?
+    /// Songs streamed from the web (Discover) play through AVPlayer; files play through AVAudioPlayer.
+    /// At most one of `player` and `stream` is set.
+    private var stream: AVPlayer?
+    private var streamObservers: [NSObjectProtocol] = []
+    /// Counts streams started and stopped, so a late signal from an earlier stream is ignored.
+    private var streamGeneration = 0
     private var ticker: Timer?
     private var failedInARow = 0
 
@@ -68,12 +78,22 @@ final class AudioPlayer: NSObject, ObservableObject {
 
     func pause() {
         player?.pause()
+        stream?.pause()
+        isBuffering = false
         isPlaying = false
         stopTicker()
         updateNowPlaying()
     }
 
     func resume() {
+        if let stream {
+            activateSession()
+            stream.play()
+            isPlaying = true
+            startTicker()
+            updateNowPlaying()
+            return
+        }
         guard player != nil else {
             if current != nil { startCurrent() }
             return
@@ -105,6 +125,7 @@ final class AudioPlayer: NSObject, ObservableObject {
     func seek(to time: Double) {
         let clamped = min(max(0, time), duration)
         player?.currentTime = clamped
+        stream?.seek(to: CMTime(seconds: clamped, preferredTimescale: 600))
         currentTime = clamped
         updateNowPlaying()
     }
@@ -174,6 +195,7 @@ final class AudioPlayer: NSObject, ObservableObject {
         if playingRemoved {
             player?.stop()
             player = nil
+            stopStream()
             if queue.indices.contains(index) { startCurrent() } else { stop() }
         }
     }
@@ -181,6 +203,7 @@ final class AudioPlayer: NSObject, ObservableObject {
     func stop() {
         player?.stop()
         player = nil
+        stopStream()
         queue = []
         unshuffled = []
         index = 0
@@ -215,6 +238,13 @@ final class AudioPlayer: NSObject, ObservableObject {
     private func startCurrent() {
         guard let song = current else { return }
         activateSession()
+        player?.stop()
+        player = nil
+        stopStream()
+        if song.isRemote {
+            startStream(song)
+            return
+        }
         do {
             let p = try AVAudioPlayer(contentsOf: song.url)
             p.delegate = self
@@ -238,6 +268,89 @@ final class AudioPlayer: NSObject, ObservableObject {
                 isPlaying = false
                 stopTicker()
             }
+        }
+    }
+
+    // MARK: Streaming (songs from Discover)
+
+    private func startStream(_ song: Song) {
+        let item = AVPlayerItem(url: song.url)
+        let p = AVPlayer(playerItem: item)
+        stream = p
+        duration = song.duration
+        currentTime = 0
+        isBuffering = true
+        streamGeneration += 1
+        let generation = streamGeneration
+        let center = NotificationCenter.default
+        streamObservers = [
+            center.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: item, queue: .main) { [weak self] _ in
+                Task { @MainActor in
+                    guard let self, self.streamGeneration == generation else { return }
+                    self.advance(auto: true)
+                }
+            },
+            // The connection dropped mid-song: the item stops without ever reporting "failed".
+            center.addObserver(forName: .AVPlayerItemFailedToPlayToEndTime, object: item, queue: .main) { [weak self] _ in
+                Task { @MainActor in
+                    guard let self, self.streamGeneration == generation else { return }
+                    self.streamFailed()
+                }
+            },
+        ]
+        p.play()
+        isPlaying = true
+        startTicker()
+        updateNowPlaying()
+        Task { await loadArtworkIntoNowPlaying(for: song) }
+    }
+
+    private func stopStream() {
+        for observer in streamObservers {
+            NotificationCenter.default.removeObserver(observer)
+        }
+        streamObservers = []
+        streamGeneration += 1
+        stream?.pause()
+        stream = nil
+        isBuffering = false
+    }
+
+    /// Called by the ticker while a stream is the current player.
+    private func tickStream(_ s: AVPlayer) {
+        guard let item = s.currentItem else { return }
+        if item.status == .failed {
+            streamFailed()
+            return
+        }
+        let now = s.currentTime().seconds
+        if now.isFinite {
+            currentTime = now
+            if now > 1 { failedInARow = 0 }
+        }
+        // The catalogue's length can be missing or rounded; trust the stream once it knows.
+        let total = item.duration.seconds
+        if total.isFinite, total > 0, abs(total - duration) > 0.5 {
+            duration = total
+            updateNowPlaying()
+        }
+        let waiting = s.timeControlStatus == .waitingToPlayAtSpecifiedRate
+        if waiting != isBuffering { isBuffering = waiting }
+    }
+
+    /// No connection, or the source refused: try the next song, but give up after three in a row
+    /// instead of spinning through a whole dead queue.
+    private func streamFailed() {
+        guard stream != nil else { return } // already handled (both failure signals can fire)
+        stopStream()
+        failedInARow += 1
+        if failedInARow < min(queue.count, 3), index + 1 < queue.count || repeatMode != .off {
+            advance(auto: false)
+        } else {
+            isPlaying = false
+            stopTicker()
+            updateNowPlaying()
+            streamError = "Check your internet connection and try again."
         }
     }
 
@@ -286,8 +399,12 @@ final class AudioPlayer: NSObject, ObservableObject {
         stopTicker()
         ticker = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
             Task { @MainActor in
-                guard let self, let p = self.player else { return }
-                self.currentTime = p.currentTime
+                guard let self else { return }
+                if let p = self.player {
+                    self.currentTime = p.currentTime
+                } else if let s = self.stream {
+                    self.tickStream(s)
+                }
             }
         }
     }

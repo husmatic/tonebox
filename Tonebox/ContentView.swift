@@ -4,6 +4,7 @@ struct ContentView: View {
     @EnvironmentObject var library: MusicLibrary
     @EnvironmentObject var player: AudioPlayer
     @EnvironmentObject var ui: AppState
+    @EnvironmentObject var downloads: DiscoverDownloads
 
     var body: some View {
         TabView {
@@ -14,6 +15,10 @@ struct ContentView: View {
             NavigationStack { LibraryView() }
                 .miniPlayerSpace()
                 .tabItem { Label("Library", image: "TabLibrary") }      // stacked albums
+
+            NavigationStack { DiscoverView() }
+                .miniPlayerSpace()
+                .tabItem { Label("Discover", systemImage: "globe") }    // free music from the web
 
             NavigationStack { SearchView() }
                 .miniPlayerSpace()
@@ -50,6 +55,22 @@ struct ContentView: View {
         } message: { _ in
             Text("The file is removed from Erému. Your copy on the PC isn't affected.")
         }
+        .alert("Couldn't Save Song", isPresented: Binding(
+            get: { downloads.lastError != nil },
+            set: { if !$0 { downloads.lastError = nil } })
+        ) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(downloads.lastError ?? "")
+        }
+        .alert("Couldn't Play Song", isPresented: Binding(
+            get: { player.streamError != nil },
+            set: { if !$0 { player.streamError = nil } })
+        ) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(player.streamError ?? "")
+        }
     }
 }
 
@@ -72,10 +93,16 @@ struct MiniPlayer: View {
             Spacer(minLength: 8)
 
             Button { player.toggle() } label: {
-                Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
-                    .font(.system(size: 21))
-                    .frame(width: 36, height: 36)
-                    .contentShape(Rectangle())
+                ZStack {
+                    if player.isBuffering {
+                        ProgressView()      // a streamed song is still loading; tap to pause
+                    } else {
+                        Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
+                            .font(.system(size: 21))
+                    }
+                }
+                .frame(width: 36, height: 36)
+                .contentShape(Rectangle())
             }
             Button { player.next() } label: {
                 Image(systemName: "forward.fill")

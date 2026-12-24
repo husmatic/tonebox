@@ -17,6 +17,10 @@ struct Song: Identifiable, Hashable {
     var duration: Double
     var artworkFile: String?   // optional artwork path (relative to Documents), from the manifest
     var dateAdded: Date
+    var artworkURL: URL? = nil // cover on the web, for songs streamed from Discover
+
+    /// Streamed from the web (Discover) rather than a file in the library.
+    var isRemote: Bool { !url.isFileURL }
 
     /// Groups songs into albums: album artist (or artist) + album title.
     var albumKey: String { (albumArtist.isEmpty ? artist : albumArtist) + "\u{1}" + album }
@@ -355,6 +359,23 @@ final class MusicLibrary: ObservableObject {
             root["playlists"] = lists.filter { ($0["name"] as? String) != name }
         }
         playlistDefs.removeAll { $0.name == name }
+    }
+
+    /// Lists a song this app downloaded itself (Discover) in library.json, so its title, album and cover
+    /// show here and in the PC importer, then rescans so it appears right away.
+    func register(downloaded relativePath: String, entry: [String: Any]) async {
+        mutateManifest { root in
+            var manifestSongs = root["songs"] as? [String: Any] ?? [:]
+            manifestSongs[relativePath] = entry
+            root["songs"] = manifestSongs
+        }
+        // scan() does nothing while another scan is running; wait for that one, then scan again.
+        var waited = 0
+        while isScanning && waited < 100 {
+            try? await Task.sleep(nanoseconds: 100_000_000)
+            waited += 1
+        }
+        await scan()
     }
 
     /// Read-modify-write of library.json as a loose dictionary, so fields this app doesn't know about

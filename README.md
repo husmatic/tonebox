@@ -2,10 +2,11 @@
 
 (The project, folder and bundle id are still named `tonebox`; only the name shown on the phone changed.)
 
-An offline iPhone music player with an Apple Music–style UI. It plays audio stored in
+An iPhone music player with an Apple Music–style UI. It plays audio stored in
 its own **Documents** folder, which you fill from a PC — the companion
 [`IphoneImport`](../iphone-import) app pushes songs in over USB (`house_arrest` → AFC),
-or you can drop files in from the Finder / Files app.
+or you can drop files in from the Finder / Files app. The **Discover** tab also streams free
+music from the web and saves the songs their artists allow.
 
 No Mac required to build: GitHub Actions compiles an **unsigned `.ipa`**, and
 Sideloadly / AltStore sign it with your own Apple ID when you install it.
@@ -40,6 +41,16 @@ Sideloadly / AltStore sign it with your own Apple ID when you install it.
   Added, Your Playlists and Artists.
 - **Library**: Playlists, Artists, Albums, Songs and Genres, plus a Recently Added grid, the same layout
   as Apple Music.
+- **Discover**: free music from the web, with no account or key. Tap a song to stream it; it plays
+  through the same mini player, Now Playing and lock screen as your own songs.
+  - **Audius**: trending songs, and search by song or artist. Artists upload their own music there.
+    Songs that need a purchase or a follow in Audius' own app are left out.
+  - **Internet Archive**: netlabel releases (Creative Commons) and concerts from the Live Music
+    Archive. Open a release to see its songs.
+  - **Saving**: the download button shows only where the source allows it — an Audius song whose
+    artist switched downloads on, or an Archive item that isn't listen-only. A saved song is filed as
+    `Artist/Album/Title.mp3` with its cover in `Artwork/` and an entry in `library.json`, so it
+    appears in the Library and in the importer's list like any other song.
 - **Search**: artists, albums and songs, or browse by genre.
 - **Floating mini player** above the tab bar. Tap or swipe it up for **Now Playing**: an
   artwork-tinted background, a scrub bar, the system volume, AirPlay, shuffle, repeat (all/one) and
@@ -63,6 +74,8 @@ Sideloadly / AltStore sign it with your own Apple ID when you install it.
   ```
 - **From the phone:** Files app → *On My iPhone → Erému*, or AirDrop → "Save to Files" →
   Erému. Songs without a manifest entry are read from their embedded tags.
+- **From the web:** save songs in the **Discover** tab (see above). `iphone-import music-pull` copies
+  them to the PC.
 
 ### `library.json` format
 Written by the importer and edited by the app (deletes, playlists). Each side keeps fields it doesn't
@@ -92,7 +105,8 @@ know about. The C# model is `IphoneImport.Core/Music/LibraryManifest.cs`.
 }
 ```
 Keys are paths **relative to the app's Documents folder**. Artwork paths are relative too.
-`added` drives Recently Added.
+`added` drives Recently Added. Songs saved from Discover also carry `source` ("Audius" or
+"Internet Archive"), `sourceUrl` (the song's web page) and, when known, `license`.
 
 ## Rename it / change the bundle id
 
@@ -105,4 +119,4 @@ Erému, or its earlier names Erému/Tonebox). Keeping the bundle id lets a renam
 
 AAC/`.m4a`, `.mp3`, ALAC, WAV, AIFF, CAF via `AVAudioPlayer`. FLAC may work depending on
 iOS; a later version can switch to `AVPlayer`/`AVAudioEngine` for broader format and
-gapless support.
+gapless support. Songs streamed from Discover are MP3 and play through `AVPlayer`.
