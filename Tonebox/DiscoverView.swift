@@ -367,7 +367,7 @@ struct YTTopResult: View {
             Spacer(minLength: 4)
             Image(systemName: item.playable ? "play.circle.fill" : "chevron.right")
                 .font(.system(size: item.playable ? 30 : 15, weight: .semibold))
-                .foregroundStyle(item.playable ? Theme.accent : .tertiary)
+                .foregroundStyle(item.playable ? Theme.accent : Color(uiColor: .tertiaryLabel))
         }
         .padding(14)
         .background(Theme.buttonFill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
