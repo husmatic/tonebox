@@ -43,6 +43,9 @@ final class AudioPlayer: NSObject, ObservableObject {
     private var streamObservers: [NSObjectProtocol] = []
     /// Counts streams started and stopped, so a late signal from an earlier stream is ignored.
     private var streamGeneration = 0
+    /// The current stream song's length as the catalogue gave it (YouTube Music's stated duration).
+    /// Used to end a stream whose media is padded with trailing silence or over-reports its length.
+    private var streamCatalogueDuration: Double = 0
     /// A YouTube song already re-resolved once after it broke (its id), so a bad address doesn't loop.
     private var streamRetriedFor: String?
     /// The song we've already looked the next track up for, so look-ahead fires once per song.
@@ -283,6 +286,7 @@ final class AudioPlayer: NSObject, ObservableObject {
         streamGeneration += 1
         let generation = streamGeneration
         duration = song.duration
+        streamCatalogueDuration = song.duration
         currentTime = 0
         isBuffering = true
         isPlaying = true
@@ -397,9 +401,20 @@ final class AudioPlayer: NSObject, ObservableObject {
             currentTime = now
             if now > 1 { failedInARow = 0; streamRetriedFor = nil } // playing well: a later failure is new
         }
-        // The catalogue's length can be missing or rounded; trust the stream once it knows.
+        // Decide the song's true length. YouTube sometimes serves audio whose container is padded with
+        // minutes of trailing silence (or over-reports its length), so the stream's duration runs far
+        // past where the song ends. When the catalogue told us the real length and the stream claims
+        // much more, trust the catalogue: show it, and end the song there instead of playing silence.
         let total = item.duration.seconds
-        if total.isFinite, total > 0, abs(total - duration) > 0.5 {
+        let catalogue = streamCatalogueDuration
+        if catalogue > 0, total.isFinite, total > catalogue + 8 {
+            if abs(duration - catalogue) > 0.5 { duration = catalogue; updateNowPlaying() }
+            if now.isFinite, now >= catalogue {
+                advance(auto: true)
+                return
+            }
+        } else if total.isFinite, total > 0, abs(total - duration) > 0.5 {
+            // No padding: the catalogue length was missing or only rounded; trust the stream.
             duration = total
             updateNowPlaying()
         }

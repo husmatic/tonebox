@@ -75,6 +75,15 @@ struct YTShelf: Identifiable, Sendable {
 struct YTSearch: Sendable {
     var top: YTItem?
     var shelves: [YTShelf] = []
+    var chips: [YTSearchChip] = []
+}
+
+/// A filter YouTube offers for a search (Songs, Albums, Artists, Playlists…). `params` re-runs the
+/// same search narrowed to that kind.
+struct YTSearchChip: Identifiable, Sendable {
+    let id = UUID()
+    var title: String
+    var params: String
 }
 
 struct YTHome: Sendable {
@@ -214,16 +223,28 @@ actor YTMusic {
 
     // MARK: Search
 
-    /// Everything for `query`: a top result and a shelf per kind (songs, albums, artists…).
-    func search(_ query: String) async throws -> YTSearch {
-        try await cached("s/\(query)") {
-            let j = try await self.post("search", ["query": query])
-            let sections = ytDig(j, ["contents", "tabbedSearchResultsRenderer", "tabs", 0, "tabRenderer", "content", "sectionListRenderer", "contents"])
+    /// Everything for `query`: a top result and shelves (songs, albums, artists…), plus the filter
+    /// chips YouTube offers. `params` narrows the search to one filter (a chip's value).
+    ///
+    /// Signed out, YouTube wraps most results in `itemSectionRenderer` — one result row each, with no
+    /// shelf around them — so the old parser (which only read top-level shelves) saw just the first
+    /// artist. This unwraps those sections and groups the loose rows by kind.
+    func search(_ query: String, params: String? = nil) async throws -> YTSearch {
+        try await cached("s/\(query)/\(params ?? "")") {
+            var body: [String: Any] = ["query": query]
+            if let params { body["params"] = params }
+            let j = try await self.post("search", body)
+            let root = ytDig(j, ["contents", "tabbedSearchResultsRenderer", "tabs", 0, "tabRenderer", "content", "sectionListRenderer"])
+
             var top: YTItem?
             var shelves: [YTShelf] = []
-            for case let s as [String: Any] in ytList(sections) {
-                if let card = s["musicCardShelfRenderer"] as? [String: Any] {
-                    top = ytCardShelf(card)
+            var loose: [YTItem] = []
+
+            // One section's renderer: a top-result card, a titled shelf, or a single bare result row.
+            func absorb(_ node: Any?) {
+                guard let node = node as? [String: Any] else { return }
+                if let card = node["musicCardShelfRenderer"] as? [String: Any] {
+                    if top == nil { top = ytCardShelf(card) }
                     var more: [YTItem] = []
                     for c in ytList(card["contents"]) {
                         guard let item = ytResponsive(ytDig(c, ["musicResponsiveListItemRenderer"])) else { continue }
@@ -234,18 +255,26 @@ actor YTMusic {
                         }
                     }
                     if !more.isEmpty { shelves.append(YTShelf(title: "Top result", items: more)) }
-                    continue
-                }
-                if let shelf = s["musicShelfRenderer"] as? [String: Any] {
+                } else if let shelf = node["musicShelfRenderer"] as? [String: Any] {
                     let title = ytText(shelf["title"]) ?? ""
-                    var items: [YTItem] = []
-                    for c in ytList(shelf["contents"]) {
-                        if let item = ytResponsive(ytDig(c, ["musicResponsiveListItemRenderer"])) { items.append(item) }
-                    }
+                    let items = ytList(shelf["contents"]).compactMap { ytResponsive(ytDig($0, ["musicResponsiveListItemRenderer"])) }
                     if !items.isEmpty { shelves.append(YTShelf(title: title, items: items)) }
+                } else if let row = ytResponsive(node["musicResponsiveListItemRenderer"]) {
+                    loose.append(row)
                 }
             }
-            return YTSearch(top: top, shelves: shelves)
+
+            for case let s as [String: Any] in ytList(ytDig(root, ["contents"])) {
+                if let inner = s["itemSectionRenderer"] as? [String: Any] {
+                    for c in ytList(inner["contents"]) { absorb(c) }
+                } else {
+                    absorb(s)
+                }
+            }
+            shelves.append(contentsOf: ytGroupRows(loose))
+
+            let chips = ytSearchChips(ytDig(root, ["header", "chipCloudRenderer", "chips"]))
+            return YTSearch(top: top, shelves: shelves, chips: chips)
         }
     }
 
@@ -517,6 +546,38 @@ enum YTPlayback {
 }
 
 // MARK: - Parsing (pure; follows ytmusicapi's response shapes)
+
+/// Groups bare search rows (each delivered in its own `itemSectionRenderer`, with no shelf) by kind
+/// into titled shelves: Songs, Videos, Albums, Artists, Playlists. Rows of an unknown kind (podcasts
+/// and the like, which open nothing useful here) are left out.
+private func ytGroupRows(_ rows: [YTItem]) -> [YTShelf] {
+    guard !rows.isEmpty else { return [] }
+    let groups: [(String, YTKind)] = [
+        ("Songs", .song), ("Videos", .video), ("Albums", .album),
+        ("Artists", .artist), ("Playlists", .playlist),
+    ]
+    var out: [YTShelf] = []
+    for (title, kind) in groups {
+        let items = rows.filter { $0.kind == kind }
+        if !items.isEmpty { out.append(YTShelf(title: title, items: items)) }
+    }
+    return out
+}
+
+/// The filter chips in a search response (Songs, Albums, Artists…), each with the opaque params that
+/// re-run the search narrowed to it. Chips without a search params (e.g. the selected one) are left out.
+private func ytSearchChips(_ chips: Any?) -> [YTSearchChip] {
+    var out: [YTSearchChip] = []
+    var seen = Set<String>()
+    for c in ytList(chips) {
+        let r = ytDig(c, ["chipCloudChipRenderer"])
+        guard let title = ytText(ytDig(r, ["text"])), !title.isEmpty,
+              let params = ytString(ytDig(r, ["navigationEndpoint", "searchEndpoint", "params"])),
+              seen.insert(title).inserted else { continue }
+        out.append(YTSearchChip(title: title, params: params))
+    }
+    return out
+}
 
 private func ytShelves(_ contents: Any?) -> [YTShelf] {
     var out: [YTShelf] = []

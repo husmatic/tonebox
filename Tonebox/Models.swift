@@ -77,6 +77,7 @@ private struct ManifestSong: Decodable {
     var duration: Double?
     var artwork: String?
     var added: String?
+    var source: String?   // where this app got it, e.g. "ytmusic:<videoId>" for a Discover download
 }
 
 private struct ManifestPlaylist: Decodable {
@@ -93,6 +94,12 @@ final class MusicLibrary: ObservableObject {
     @Published private(set) var isScanning = false
     @Published private(set) var hasScanned = false
     @Published private(set) var lastError: String?
+    /// YouTube video ids already saved to the library (from downloads listed in library.json), so
+    /// Discover can show them as "In Library" and not download them twice.
+    @Published private(set) var savedVideoIds: Set<String> = []
+
+    /// Whether a Discover song (by its YouTube video id) is already saved in the library.
+    func isSaved(videoId: String) -> Bool { savedVideoIds.contains(videoId) }
 
     nonisolated static let audioExtensions: Set<String> =
         ["mp3", "m4a", "m4b", "aac", "alac", "wav", "aiff", "aif", "caf", "flac"]
@@ -248,6 +255,10 @@ final class MusicLibrary: ObservableObject {
 
         tagCache = newCache
         songs = result
+        savedVideoIds = Set(manifestSongs.values.compactMap { (song) -> String? in
+            guard let s = song.source, s.hasPrefix("ytmusic:") else { return nil }
+            return String(s.dropFirst("ytmusic:".count))
+        })
         playlistDefs = (manifest?.playlists ?? []).map { pl -> PlaylistDef in
             (name: pl.name, paths: pl.songs ?? [])
         }
@@ -370,6 +381,23 @@ final class MusicLibrary: ObservableObject {
             root["songs"] = manifestSongs
         }
         // scan() does nothing while another scan is running; wait for that one, then scan again.
+        var waited = 0
+        while isScanning && waited < 100 {
+            try? await Task.sleep(nanoseconds: 100_000_000)
+            waited += 1
+        }
+        await scan()
+    }
+
+    /// Lists several downloaded songs at once (an album or playlist), writing library.json once and
+    /// rescanning once, then makes them appear.
+    func registerBatch(_ entries: [(path: String, entry: [String: Any])]) async {
+        guard !entries.isEmpty else { return }
+        mutateManifest { root in
+            var manifestSongs = root["songs"] as? [String: Any] ?? [:]
+            for (path, entry) in entries { manifestSongs[path] = entry }
+            root["songs"] = manifestSongs
+        }
         var waited = 0
         while isScanning && waited < 100 {
             try? await Task.sleep(nanoseconds: 100_000_000)

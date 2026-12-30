@@ -5,7 +5,7 @@ import SwiftUI
 // Everything here — the home feed, search, charts, moods & genres, new releases, artists, albums
 // and playlists — comes from YouTube Music's own web API, called without an account (YouTubeMusic.swift).
 // Tapping a song finds its audio address itself and streams it through the app's player; nothing is
-// hosted by Erému and nothing is stored on the iPhone.
+// hosted by Erému. A song is only kept on the iPhone when you save it to your library (Downloads.swift).
 
 private enum Phase: Equatable { case idle, loading, loaded, failed(String) }
 
@@ -17,9 +17,18 @@ struct DiscoverView: View {
     @State private var homePhase: Phase = .loading
     @State private var results: YTSearch?
     @State private var searchPhase: Phase = .idle
+    /// The active search filter (a chip's params); nil is "All". `filterTitle` is the pill shown selected.
+    @State private var filterParams: String?
+    @State private var filterTitle = "All"
+    /// The filter chips to show, kept from the most recent response that carried them, so the bar
+    /// stays put as the user switches filters.
+    @State private var chips: [YTSearchChip] = []
 
     private var trimmed: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
     private var searching: Bool { !trimmed.isEmpty }
+
+    /// A search to run: the words and the active filter. The results task re-runs whenever either changes.
+    private struct SearchRequest: Equatable { var q: String; var params: String? }
 
     var body: some View {
         ScrollView {
@@ -34,7 +43,15 @@ struct DiscoverView: View {
                     prompt: "Songs, artists, albums, playlists")
         .autocorrectionDisabled()
         .task { await loadHome() }
-        .task(id: trimmed) { await runSearch(trimmed) }
+        .task(id: SearchRequest(q: trimmed, params: filterParams)) {
+            await runSearch(trimmed, params: filterParams)
+        }
+        .onChange(of: trimmed) { _ in
+            // A new query starts back at "All" and drops the old query's filter chips.
+            filterParams = nil
+            filterTitle = "All"
+            chips = []
+        }
     }
 
     // MARK: Home
@@ -75,7 +92,7 @@ struct DiscoverView: View {
     }
 
     private var sourceFootnote: some View {
-        Text("From YouTube Music, played here in Erému. Nothing is stored on your iPhone.")
+        Text("From YouTube Music, played here in Erému. Tap ••• on any song to save it to your library.")
             .font(.footnote)
             .foregroundStyle(.secondary)
             .padding(.horizontal, 20)
@@ -85,9 +102,10 @@ struct DiscoverView: View {
     // MARK: Search
 
     @ViewBuilder private var searchBody: some View {
+        if !chips.isEmpty { searchFilters }
         if let results {
             if results.top == nil && results.shelves.isEmpty {
-                Text("No results for “\(trimmed)”")
+                Text("No results for “\(trimmed)”" + (filterParams != nil ? " in \(filterTitle)" : ""))
                     .foregroundStyle(.secondary)
                     .frame(maxWidth: .infinity, alignment: .center)
                     .padding(.top, 50)
@@ -99,10 +117,27 @@ struct DiscoverView: View {
             }
         } else if case .failed(let message) = searchPhase {
             DiscoverNotice(symbol: "wifi.exclamationmark", title: "Couldn't Search", detail: message) {
-                Task { await runSearch(trimmed, force: true) }
+                Task { await runSearch(trimmed, params: filterParams, force: true) }
             }
         } else if searchPhase == .loading {
             LoadingBlock()
+        }
+    }
+
+    /// Filter pills (All, Songs, Albums, Artists…) above the search results.
+    private var searchFilters: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 10) {
+                FilterPill(title: "All", active: filterParams == nil) {
+                    filterParams = nil; filterTitle = "All"
+                }
+                ForEach(chips) { chip in
+                    FilterPill(title: chip.title, active: filterParams != nil && filterTitle == chip.title) {
+                        filterParams = chip.params; filterTitle = chip.title
+                    }
+                }
+            }
+            .padding(.horizontal, 20)
         }
     }
 
@@ -119,20 +154,21 @@ struct DiscoverView: View {
         }
     }
 
-    private func runSearch(_ q: String, force: Bool = false) async {
+    private func runSearch(_ q: String, params: String?, force: Bool = false) async {
         guard !q.isEmpty else { results = nil; searchPhase = .idle; return }
         searchPhase = .loading
-        if !force {
-            try? await Task.sleep(nanoseconds: 450_000_000) // wait for a pause in typing
+        if !force && params == nil {
+            try? await Task.sleep(nanoseconds: 450_000_000) // wait for a pause in typing (filter taps are instant)
         }
-        if Task.isCancelled || q != trimmed { return }
+        if Task.isCancelled || q != trimmed || params != filterParams { return }
         do {
-            let found = try await YTMusic.shared.search(q)
-            if Task.isCancelled || q != trimmed { return }
+            let found = try await YTMusic.shared.search(q, params: params)
+            if Task.isCancelled || q != trimmed || params != filterParams { return }
             results = found
+            if !found.chips.isEmpty { chips = found.chips }
             searchPhase = .loaded
         } catch {
-            if Task.isCancelled || q != trimmed { return }
+            if Task.isCancelled || q != trimmed || params != filterParams { return }
             results = nil
             searchPhase = .failed(ytExplain(error))
         }
@@ -224,6 +260,8 @@ struct YTSongRow: View {
     var number: Int? = nil
 
     @EnvironmentObject var player: AudioPlayer
+    @EnvironmentObject var library: MusicLibrary
+    @EnvironmentObject var downloader: Downloader
 
     private var songId: String? { item.videoId.map { "remote:ytmusic:\($0)" } }
     private var isCurrent: Bool { songId != nil && player.current?.id == songId }
@@ -254,6 +292,8 @@ struct YTSongRow: View {
             }
             .buttonStyle(.plain)
 
+            savedBadge
+
             Menu { YTSongMenu(item: item) } label: {
                 Image(systemName: "ellipsis")
                     .font(.system(size: 15, weight: .semibold))
@@ -264,6 +304,26 @@ struct YTSongRow: View {
             .buttonStyle(.plain)
         }
         .contextMenu { YTSongMenu(item: item) }
+    }
+
+    /// A small marker when this song is saved to the library or being saved.
+    @ViewBuilder private var savedBadge: some View {
+        if let vid = item.videoId {
+            switch downloader.state(for: vid, in: library) {
+            case .saved?:
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: 14))
+                    .foregroundStyle(Theme.accent)
+            case .downloading?:
+                ProgressView().controlSize(.small)
+            case .failed?:
+                Image(systemName: "exclamationmark.circle")
+                    .font(.system(size: 14))
+                    .foregroundStyle(.secondary)
+            case .none:
+                EmptyView()
+            }
+        }
     }
 
     private var subtitle: String { item.artistNames.isEmpty ? item.subtitle : item.artistNames }
@@ -350,6 +410,7 @@ struct YTTopResult: View {
             }
         }
         .padding(.horizontal, 20)
+        .contextMenu { if item.playable { YTSongMenu(item: item) } }
     }
 
     private var card: some View {
@@ -436,12 +497,27 @@ struct YTTrackList: View {
 struct YTSongMenu: View {
     let item: YTItem
     @EnvironmentObject var player: AudioPlayer
+    @EnvironmentObject var library: MusicLibrary
+    @EnvironmentObject var downloader: Downloader
     @Environment(\.openURL) private var openURL
 
     var body: some View {
         if let song = item.asSong {
             Button { player.playNext([song]) } label: { Label("Play Next", systemImage: "text.insert") }
             Button { player.addToQueue([song]) } label: { Label("Play Last", systemImage: "text.append") }
+        }
+        if let vid = item.videoId {
+            Divider()
+            switch downloader.state(for: vid, in: library) {
+            case .saved?:
+                Label("In Library", systemImage: "checkmark.circle.fill")
+            case .downloading?:
+                Label("Saving…", systemImage: "arrow.down.circle")
+            default:
+                Button { downloader.save(item, into: library) } label: {
+                    Label("Save to Library", systemImage: "arrow.down.to.line")
+                }
+            }
         }
         if let vid = item.videoId {
             Button {
@@ -552,6 +628,8 @@ struct YTAlbumView: View {
     @State private var album: YTAlbum?
     @State private var phase: Phase = .loading
     @EnvironmentObject var player: AudioPlayer
+    @EnvironmentObject var library: MusicLibrary
+    @EnvironmentObject var downloader: Downloader
 
     var body: some View {
         ScrollView {
@@ -573,6 +651,14 @@ struct YTAlbumView: View {
         }
         .navigationTitle(album?.title ?? fallback?.title ?? "")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if let album, !album.tracks.isEmpty {
+                Button { downloader.saveAll(album.tracks, into: library) } label: {
+                    Image(systemName: "arrow.down.to.line")
+                }
+                .accessibilityLabel("Save album to Library")
+            }
+        }
         .task { if album == nil { await load() } }
     }
 
@@ -635,6 +721,8 @@ struct YTPlaylistView: View {
     @State private var playlist: YTPlaylist?
     @State private var phase: Phase = .loading
     @EnvironmentObject var player: AudioPlayer
+    @EnvironmentObject var library: MusicLibrary
+    @EnvironmentObject var downloader: Downloader
 
     var body: some View {
         ScrollView {
@@ -660,6 +748,14 @@ struct YTPlaylistView: View {
         }
         .navigationTitle(playlist?.title ?? fallback?.title ?? "")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if let playlist, !playlist.tracks.isEmpty {
+                Button { downloader.saveAll(playlist.tracks, into: library) } label: {
+                    Image(systemName: "arrow.down.to.line")
+                }
+                .accessibilityLabel("Save playlist to Library")
+            }
+        }
         .task { if playlist == nil { await load() } }
     }
 
@@ -802,6 +898,24 @@ private struct MoodTile: View {
 }
 
 // MARK: - Small shared pieces
+
+/// A search filter pill; the active one is filled with the accent colour.
+struct FilterPill: View {
+    let title: String
+    let active: Bool
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            Text(title)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(active ? Color.black : Color.primary)
+                .padding(.horizontal, 15)
+                .padding(.vertical, 8)
+                .background(active ? Theme.accent : Theme.buttonFill, in: Capsule())
+        }
+        .buttonStyle(.plain)
+    }
+}
 
 struct Chip: View {
     let title: String
